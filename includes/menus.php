@@ -134,9 +134,21 @@ function devdadcl_menus_capture()
     if (!current_user_can('manage_options') || empty($GLOBALS['menu'])) {
         return;
     }
-    $catalog = devdadcl_menus_catalog_from($GLOBALS['menu'], isset($GLOBALS['submenu']) ? $GLOBALS['submenu'] : array());
+    // In the order WordPress shows the menu: it sorts the items by their position key only after this hook
+    // (wp-admin/includes/menu.php), so the array as it stands here lists plugin menus last and Media before Posts.
+    $sorted = $GLOBALS['menu'];
+    uksort($sorted, 'strnatcasecmp');
+    $catalog = devdadcl_menus_catalog_from($sorted, isset($GLOBALS['submenu']) ? $GLOBALS['submenu'] : array());
     if (!$catalog) {
         return;
+    }
+    // 1.0.12 to 1.0.x stored that unsorted list as the menu order on every Save Settings, on any tab. A saved order
+    // that is exactly that list was never chosen by anyone: it is dropped, and the menu is back in WordPress' order.
+    $saved = devdadcl_get_array('menu_order', array());
+    if ($saved && devdadcl_menu_order_accidental($saved, devdadcl_menus_top_slugs(devdadcl_menus_catalog_from($GLOBALS['menu'], array())), devdadcl_menus_top_slugs($catalog))) {
+        $fixed = devdadcl_get_settings();
+        $fixed['menu_order'] = array();
+        devdadcl_save_settings($fixed);
     }
     $stored = get_option('devdadcl_menu_catalog', array());
     if ($stored !== $catalog) {
@@ -226,6 +238,19 @@ function devdadcl_menu_order_sorted(array $saved, array $current)
         }
     }
     return $out;
+}
+
+/**
+ * Is the saved order the list an older version stored by itself? True when the saved slugs that still exist stand in
+ * the order of the unsorted menu array ($raw) and that is not the order WordPress shows ($shown). Pure.
+ */
+function devdadcl_menu_order_accidental($saved, array $raw, array $shown)
+{
+    $saved = array_values(array_intersect(is_array($saved) ? $saved : array(), $raw));
+    if (count($saved) < 2) {
+        return false;
+    }
+    return $saved === array_values(array_intersect($raw, $saved)) && $saved !== array_values(array_intersect($shown, $saved));
 }
 
 /**
@@ -429,3 +454,7 @@ function devdadcl_metaboxes_apply($post_type)
     }
 }
 add_action('add_meta_boxes', 'devdadcl_metaboxes_apply', 9999, 1);
+// add_meta_boxes_{post type} runs after add_meta_boxes, so a box registered there was neither offered nor hidden.
+// do_meta_boxes runs after both (once per context); both functions give the same result when called again.
+add_action('do_meta_boxes', 'devdadcl_metaboxes_capture', 9998, 1);
+add_action('do_meta_boxes', 'devdadcl_metaboxes_apply', 9999, 1);

@@ -2,13 +2,13 @@
 Contributors: devdome
 Tags: remove dashboard widgets, hide menu items, declutter admin, admin cleanup, hide admin notices
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.12
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Hide admin notices, remove dashboard widgets from view and hide selected admin menu and toolbar items without changing permissions.
+Free. Hide admin notices, remove dashboard widgets from view and hide selected admin menu and toolbar items without changing permissions.
 
 == Description ==
 
@@ -190,6 +190,16 @@ Yes. Select which built-in dashboard widgets to hide and use the shared option f
 
 == Changelog ==
 
+= 1.1.0 =
+* Shared DevDome library 1.7.18.
+* Menus and meta boxes of a plugin that is switched off keep their saved rules, order and names when you save.
+* Moving a menu row shows Save and asks before you leave the page.
+* Meta boxes registered for one post type only are offered and hidden too.
+* A notice you hid stays hidden while Auto-hide is off, also when its plugin adds it after the page has loaded.
+* Auto-hide no longer removes a dialog or a full-screen overlay, and keeps the scripts a plugin printed next to a hidden bar.
+* Notice excerpts hide the query string of a link written without its host.
+* Saving the settings no longer changes the order of the admin menu. An order that version 1.0.12 stored by mistake is put right on the next admin page load.
+
 = 1.0.12 =
 
 * Auto-hide now also hides the bars some plugins draw above the page outside the WordPress notice system (for example the Wordfence "installation is incomplete" bar), server-rendered or added by script. Hide all means all.
@@ -296,6 +306,9 @@ Yes. Select which built-in dashboard widgets to hide and use the shared option f
 * Initial release: one-click admin cleanup with a live clutter score, a notice inbox with snooze/mute/restore (criticals always kept visible), per-widget dashboard cleanup, admin-bar and footer/version hiding, role-based Client Mode, and five ready-made presets.
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+Saved rules of switched-off plugins are kept, hidden notices stay hidden with Auto-hide off, dialogs are never removed, and the shared DevDome library 1.7.18.
 
 = 1.0.11 =
 Shared DevDome library 1.7.16 (connect request valid for 60 minutes). Nothing changes on the screen.

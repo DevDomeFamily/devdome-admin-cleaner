@@ -328,6 +328,46 @@ function devdadcl_handle_settings_save()
     $s['menu_order'] = devdadcl_menu_order_sanitize(isset($_POST['menu_order']) ? (array) $_POST['menu_order'] : array(), devdadcl_menus_catalog());
     // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- every slug and title is checked and cleaned inside devdadcl_menu_names_sanitize()
     $s['menu_names'] = devdadcl_menu_names_sanitize(isset($_POST['menu_names']) ? (array) $_POST['menu_names'] : array(), devdadcl_menus_catalog());
+    // An item that is not in today's catalog (its plugin is switched off, a box that shows only on some screens) was
+    // never on this form, so its saved rule is not the form's to drop: it is carried over as it was stored.
+    $was = devdadcl_get_settings();
+    foreach (array('client_hidden_menus' => devdadcl_menus_catalog_ids(devdadcl_menus_catalog()), 'client_hidden_metaboxes' => devdadcl_metaboxes_catalog_ids(devdadcl_metaboxes_catalog())) as $key => $known) {
+        foreach (isset($was[$key]) && is_array($was[$key]) ? $was[$key] : array() as $role => $list) {
+            if (!is_string($role) || !in_array($role, $allowed, true) || !is_array($list)) {
+                continue;
+            }
+            $gone = array_values(array_diff(array_filter($list, 'is_string'), $known));
+            if ($gone) {
+                $s[$key][$role] = array_values(array_unique(array_merge(isset($s[$key][$role]) ? $s[$key][$role] : array(), $gone)));
+            }
+        }
+    }
+    $tops = devdadcl_menus_top_slugs(devdadcl_menus_catalog());
+    // The form posts every row, moved or not. Rows still in WordPress' own order are no custom order: nothing is
+    // stored, so a Save on any tab leaves the menu (and its separators) alone.
+    $order_untouched = ($s['menu_order'] === $tops);
+    if ($order_untouched) {
+        $s['menu_order'] = array();
+    }
+    // An absent menu keeps its PLACE too: it goes back right behind the menu it followed in the saved order.
+    $prev = null;
+    foreach (!$order_untouched && isset($was['menu_order']) && is_array($was['menu_order']) ? $was['menu_order'] : array() as $slug) {
+        if (!is_string($slug)) {
+            continue;
+        }
+        if (!in_array($slug, $tops, true) && !in_array($slug, $s['menu_order'], true)) {
+            $at = null === $prev ? false : array_search($prev, $s['menu_order'], true);
+            array_splice($s['menu_order'], false === $at ? 0 : $at + 1, 0, array($slug));
+        }
+        if (in_array($slug, $s['menu_order'], true)) {
+            $prev = $slug;
+        }
+    }
+    foreach (isset($was['menu_names']) && is_array($was['menu_names']) ? $was['menu_names'] : array() as $pair) {
+        if (is_array($pair) && isset($pair[0], $pair[1]) && is_string($pair[0]) && !in_array($pair[0], $tops, true)) {
+            $s['menu_names'][] = array($pair[0], (string) $pair[1]);
+        }
+    }
     // The old UI offered "Appearance editor" and "Theme editor" as two switches that both target theme-editor.php.
     // One switch remains; the legacy flag mirrors it so the engine (which ORs the two) and old stored settings stay consistent.
     $s['client_hide_appearance_editor'] = $s['client_hide_theme_editor'];
@@ -860,7 +900,7 @@ function devdadcl_render_inbox_tab($s)
                             </td>
                             <td class="dd-td ac-col-pill" data-sort="<?php echo (int) $rec['first_seen']; ?>"><code><?php echo esc_html(date_i18n($date_fmt, (int) $rec['first_seen'])); ?></code></td>
                             <td class="dd-td ac-notice-text">
-                                <?php echo esc_html($rec['excerpt']); ?>
+                                <?php echo esc_html(devdadcl_redact((string) $rec['excerpt'])); // redacted again on the way out: a record stored by an older version keeps its old excerpt ?>
                                 <span class="ac-notice-src"><?php echo esc_html($rec['source']); ?></span>
                             </td>
                         </tr>

@@ -117,6 +117,7 @@ function devdadcl_buffer_close()
     $hide_all = function_exists('devdadcl_get_int') && devdadcl_get_int('auto_hide_new', 0);
     if (empty($nodes)) {
         if ($hide_all && devdadcl_filler_visible($html) && strpos($html, 'dd-ac-protected-banner') === false) { // our own restore banner stays
+            echo devdadcl_filler_scripts($html); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- scripts, styles and links only, re-emitted unchanged
             return;
         }
         echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- could not parse into nodes; print original untouched.
@@ -139,6 +140,8 @@ function devdadcl_buffer_close()
         if ($entry['type'] !== 'notice') {
             if (!$hide_all || !devdadcl_filler_visible($entry['html']) || strpos($entry['html'], 'dd-ac-protected-banner') !== false) {
                 $out .= $entry['html'];
+            } else {
+                $out .= devdadcl_filler_scripts($entry['html']); // the bar goes, the script printed beside it stays
             }
             continue;
         }
@@ -232,6 +235,18 @@ function devdadcl_filler_visible($html)
         return true; // a regex failure: treat as visible, the caller then drops it only under hide-all
     }
     return preg_match('/<[a-z]/i', $t) === 1 || trim(wp_strip_all_tags($t)) !== '';
+}
+
+/** What stays of filler whose visible markup is dropped: its scripts, styles and links. */
+function devdadcl_filler_scripts($html)
+{
+    // What stays of filler whose visible markup is dropped: the scripts, styles and links another plugin printed
+    // next to its bar to run its own screen. One pass, left to right: a script is taken whole, with any "<template>"
+    // text inside it; a comment or a real <template> is matched as one piece and dropped.
+    if (!preg_match_all('~<!--.*?-->|<(script|style)\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>.*?</\1\s*>|<template\b.*?</template\s*>|<link\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>~is', (string) $html, $keep)) {
+        return '';
+    }
+    return implode("\n", array_filter($keep[0], function ($m) { return (bool) preg_match('~^<(script|style|link)\b~i', $m); }));
 }
 
 /**
@@ -772,7 +787,16 @@ function devdadcl_handle_late_notice()
     }
     check_ajax_referer('devdadcl_late', 'nonce');
     if (!devdadcl_get_int('auto_hide_new', 0)) {
-        wp_send_json_success(array('show' => true)); // the switch went off meanwhile: show
+        // Auto-hide is off: nothing new is recorded or hidden, but a notice the owner already hid stays hidden.
+        $late = isset($_POST['html']) && is_string($_POST['html']) ? wp_unslash($_POST['html']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only hashed and compared with the saved mutes
+        $muted = false;
+        $hash  = '';
+        if ('' !== trim($late) && strlen($late) <= 16384 && preg_match('/^\s*(<div\b[^>]*>)/i', $late, $open) && devdadcl_tag_is_notice($open[1])) {
+            $id    = devdadcl_identity($late);
+            $hash  = (string) $id['hash'];
+            $muted = devdadcl_get_record($hash) !== null && devdadcl_mute_active_for_user($hash);
+        }
+        wp_send_json_success(array('show' => !$muted, 'hash' => $hash));
     }
     devdadcl_db_guard_begin();
     $html   = isset($_POST['html']) && is_string($_POST['html']) ? wp_unslash($_POST['html']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the markup is classified, redacted and stored as an excerpt only
@@ -789,7 +813,10 @@ add_action('wp_ajax_devdadcl_late_notice', 'devdadcl_handle_late_notice');
 /** The admin-wide late-notice script, only while Auto-hide is on (every admin screen, every capable user). */
 function devdadcl_enqueue_late_script()
 {
-    if (!devdadcl_get_int('auto_hide_new', 0) || !current_user_can(devdadcl_capability())) {
+    $auto = (bool) devdadcl_get_int('auto_hide_new', 0);
+    // Auto-hide off: the script still runs when something is hidden, so a saved mute also holds for a notice a
+    // plugin adds after the page was built. It then only asks about that notice; no bar is touched.
+    if (!current_user_can(devdadcl_capability()) || (!$auto && !devdadcl_option_keys('devdadcl_m_'))) {
         return;
     }
     $js = DEVDADCL_DIR . 'assets/ac-late.js';
@@ -799,7 +826,8 @@ function devdadcl_enqueue_late_script()
         'ajax'   => admin_url('admin-ajax.php'),
         'nonce'  => wp_create_nonce('devdadcl_late'),
         'screen' => $screen,
-        'bars'   => devdadcl_header_bars_selectors(), // 1.0.12: the bars outside the notice system, ripped out of the DOM
+        'bars'   => $auto ? devdadcl_header_bars_selectors() : array(), // 1.0.12: the bars outside the notice system, ripped out of the DOM
+        'mutes'  => $auto ? '0' : '1', // '1' = Auto-hide is off: saved mutes only (a string either way once localized)
     ));
 }
 add_action('admin_enqueue_scripts', 'devdadcl_enqueue_late_script');
@@ -858,6 +886,10 @@ function devdadcl_header_buffer_close()
     $html = ob_get_clean();
     if (is_string($html) && $html !== '' && !devdadcl_filler_visible($html)) {
         echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- scripts and styles only, re-emitted unchanged
+    } elseif (is_string($html) && $html !== '') {
+        // The bar goes, what another plugin printed next to it to run its own screen stays (a script that starts an
+        // admin control used to be thrown away with the bar).
+        echo devdadcl_filler_scripts($html); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- scripts, styles and links only, re-emitted unchanged
     }
 }
 

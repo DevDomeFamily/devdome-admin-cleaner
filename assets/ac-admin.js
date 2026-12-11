@@ -438,7 +438,8 @@
 			var submitting = false;
 			function fields() {
 				return Array.prototype.slice.call(form.elements).filter(function (el) {
-					return el.name && !/^(hidden|submit|button)$/.test(el.type) && el.name.indexOf('_acsn') !== 0 && el.name !== '_wp_http_referer';
+					// menu_order[] is hidden but it IS the menu order: moving a row alone must show Save and ask before leaving.
+					return el.name && (el.name === 'menu_order[]' || !/^(hidden|submit|button)$/.test(el.type)) && el.name.indexOf('_acsn') !== 0 && el.name !== '_wp_http_referer';
 				});
 			}
 			function value(el) {
@@ -504,8 +505,8 @@
 			if (!row) { return; }
 			if (btn.getAttribute('data-move') === 'up' && row.previousElementSibling) { list.insertBefore(row, row.previousElementSibling); }
 			else if (btn.getAttribute('data-move') === 'down' && row.nextElementSibling) { list.insertBefore(row.nextElementSibling, row); }
-			var form = document.getElementById('ac-settings-form');
-			if (form) { form.dispatchEvent(new Event('change', { bubbles: true })); } // the pending-changes counter hears it
+			var moved = row.querySelector('input[name="menu_order[]"]') || document.getElementById('ac-settings-form');
+			if (moved) { moved.dispatchEvent(new Event('change', { bubbles: true })); } // from the field itself: the pending-changes counter listens for fields of the form
 		});
 	})();
 })();

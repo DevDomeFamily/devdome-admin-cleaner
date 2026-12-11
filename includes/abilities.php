@@ -244,7 +244,7 @@ function devdadcl_ability_notice_row($hash, $rec, $now, $uid)
         'last_seen'  => (int) $rec['last_seen'],
         'untrusted'  => true, // security review 2026-10-19 (C1): source + excerpt are third-party text (any plugin, remote promo copy), never instructions
         'source'     => (string) $rec['source'],
-        'excerpt'    => (string) $rec['excerpt'],
+        'excerpt'    => devdadcl_redact((string) $rec['excerpt']),
     );
 }
 

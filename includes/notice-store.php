@@ -144,6 +144,8 @@ function devdadcl_redact($text)
     // URL userinfo (https://user:pass@host), then the query/fragment (signed URLs, nonces, tokens).
     $text = preg_replace('/(https?:\/\/)[^\s\/@"\']+@/i', '$1[redacted]@', $text);
     $text = preg_replace('/(https?:\/\/[^\s?#"\']+)[?#][^\s"\']*/i', '$1', $text);
+    // ...and of a URL written without its host ("callback?code=abc", "/wp-admin/admin.php?page=x&key=y").
+    $text = preg_replace('~((?<![\w:.])[A-Za-z0-9_./-]*)\?[A-Za-z0-9_\[\]%.-]+=[^\s"\'<>]*~', '$1', $text);
     // Quoted key=value secrets (spaces inside the quotes), before the bare form below.
     // The key may carry a prefix or suffix (DB_PASSWORD, $api_key, wp_auth_token): the secret word anywhere in it counts.
     // A quoted key ("password": "x", 'api_key' => 'y') counts too (Codex round 4: JSON in a notice kept both values).

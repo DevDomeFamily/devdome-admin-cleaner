@@ -11,6 +11,7 @@
 	if (!cfg.ajax || !cfg.nonce || !document.body) { return; }
 	var SEL = 'div.notice, div.updated, div.error, div.update-nag'; // notice containers only: an <input class="error"> is a form control (Codex round 3)
 	var seen = new WeakSet();
+	var MUTES = String(cfg.mutes) === '1'; // the value arrives as a string ("0" / "1"): Auto-hide is off, saved mutes only
 	function mark(root) {
 		if (!root || !root.querySelectorAll) { return; }
 		if (root.matches && root.matches(SEL)) { seen.add(root); }
@@ -22,10 +23,12 @@
 	}
 	function handle(n) {
 		if (seen.has(n) || isOurs(n)) { return; }
+		if (MUTES && !(n.textContent || '').replace(/\s+/g, '') && !(n.querySelector && n.querySelector('img, svg, a, button, iframe, video'))) { return; } // still empty: its text decides, checked when it arrives (a notice that is only a linked image is not empty)
 		seen.add(n);
 		var html = n.outerHTML || '';
 		if (!html || html.length > 16384) { return; }
 		n.setAttribute('data-devdadcl-late', '1');
+		var was = n.style.display; // a notice its own plugin keeps hidden goes back to hidden, not to visible
 		n.style.display = 'none';
 		var body = new FormData();
 		body.append('action', 'devdadcl_late_notice');
@@ -38,11 +41,15 @@
 			if (timer) { clearTimeout(timer); }
 			// Hidden ONLY on a valid success that says show:false. An expired nonce (-1), a logged-out answer (0), an error
 			// object or a failed write all fail visible (Codex + DeepSeek round 2).
-			if (!(j && j.success === true && j.data && j.data.show === false)) { n.style.display = ''; }
-		}).catch(function () { if (timer) { clearTimeout(timer); } n.style.display = ''; }); // unreachable or timed out: fail visible
+			if (!(j && j.success === true && j.data && j.data.show === false)) { n.style.display = was; }
+		}).catch(function () { if (timer) { clearTimeout(timer); } n.style.display = was; }); // unreachable or timed out: fail visible
 	}
 	var obs = new MutationObserver(function (records) {
 		records.forEach(function (rec) {
+			if (MUTES && rec.target && rec.target.closest && (rec.addedNodes || []).length) { // text put into a wrapper that was empty
+				var box = rec.target.closest(SEL);
+				if (box) { handle(box); }
+			}
 			Array.prototype.forEach.call(rec.addedNodes || [], function (node) {
 				if (node.nodeType !== 1) { return; }
 				if (node.matches && node.matches(SEL)) { handle(node); }
@@ -51,6 +58,8 @@
 		});
 	});
 	obs.observe(document.body, { childList: true, subtree: true });
+
+	if (MUTES) { return; } // Auto-hide is off: only the saved mutes above, no bar is removed
 
 	/* ---- bars outside the notice system (1.0.12, owner: hide all means ALL): ripped out of the DOM, not just hidden ---- */
 	var BARS = Array.isArray(cfg.bars) ? cfg.bars.join(', ') : '';
@@ -81,8 +90,13 @@
 		// Bars glued to the top of the window by a plugin's own CSS, wherever they sit in the DOM.
 		Array.prototype.slice.call(document.body.children).forEach(function (el) {
 			if (isCore(el) || el.id === 'wpwrap') { return; }
+			// A dialog or its full-screen overlay is not a bar (a plugin's "add term" dialog sits under body, fixed, at
+			// the top, as wide as the window): removing it left the screen behind it locked. Only bar-height elements go.
+			var DLG = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog';
+			if ((el.matches && el.matches(DLG)) || (el.querySelector && el.querySelector(DLG))) { return; }
 			var cs = window.getComputedStyle(el);
-			if ((cs.position === 'fixed' || cs.position === 'sticky') && cs.display !== 'none' && parseFloat(cs.top || '9999') < 64 && el.getBoundingClientRect().width >= window.innerWidth * 0.5) { rip(el); }
+			var box = el.getBoundingClientRect();
+			if ((cs.position === 'fixed' || cs.position === 'sticky') && cs.display !== 'none' && parseFloat(cs.top || '9999') < 64 && box.width >= window.innerWidth * 0.5 && box.height <= Math.max(160, window.innerHeight * 0.25)) { rip(el); }
 		});
 	}
 	sweep();
